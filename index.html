@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Susuerte–tiquetes</title>
+</head>
+
+<body>
+    <h1>Susuerte: Sistema de tiquetes</h1>
+
+    <div style="display:flex; gap:3rem; align-items:flex-start;">
+        <div>
+            <h2>Crear tiquete</h2>
+            <form id="form-tiquete">
+                <table>
+                    <tr>
+                        <td><label for="usuario_id">Usuario ID:</label></td>
+                        <td><input type="number" id="usuario_id" name="usuario_id" min="1" required></td>
+                    </tr>
+                    <tr>
+                        <td><label for="monto">Monto ($):</label></td>
+                        <td><input type="number" id="monto" name="monto" min="0.01" step="0.01" required></td>
+                    </tr>
+                    <tr>
+                        <td colspan="2"><button type="submit">Apostar</button></td>
+                    </tr>
+                </table>
+            </form>
+
+            <p id="mensaje"></p>
+
+            <h2>Tiquetes creados en esta sesión</h2>
+            <table id="tabla-tiquetes" border="1" cellpadding="6">
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>Usuario ID</th>
+                        <th>Monto</th>
+                        <th>Estado</th>
+                        <th>Fecha</th>
+                    </tr>
+                </thead>
+                <tbody id="body-tiquetes">
+                    <tr><td colspan="5"><em>Sin tiquetes tadavia</em></td></tr>
+                </tbody>
+            </table>
+        </div>
+
+        <!-- tabla de susuarios -->
+        <div>
+            <h2>Usuarios <button onclick="cargarUsuarios()" type="button">Actualizar</button></h2>
+            <table id="tabla-usuarios" border="1" cellpadding="6">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Nombre</th>
+                        <th>Saldo</th>
+                    </tr>
+                </thead>
+                <tbody id="body-usuarios">
+                    <tr><td colspan="3">Cargando...</td></tr>
+                </tbody>
+            </table>
+            <small>Haz clic en una fila para seleccionar el usuario.</small>
+        </div>
+
+    </div>
+
+    <script>
+        const mensajeEl = document.getElementById('mensaje');
+        const bodyTiquetes = document.getElementById('body-tiquetes');
+        const bodyUsuarios = document.getElementById('body-usuarios');
+        let primerTiquete = true;
+
+        const MENSAJES = {
+            201: (d) => `OK – Tiquete #${d.id} creado. Estado: ${d.estado}. Monto: $${d.monto}`,
+            400: () => 'ERROR 400 – Datos inválidos. Verifica usuario_id y monto.',
+            404: () => 'ERROR 404 – Usuario no encontrado.',
+            422: () => 'ERROR 422 – Saldo insuficiente para realizar la apuesta.',
+            500: () => 'ERROR 500 – Error inesperado del servidor.',
+        };
+
+        async function cargarUsuarios() {
+            try {
+                const res  = await fetch('/api/usuarios');
+                const data = await res.json();
+                bodyUsuarios.innerHTML = data.map(u => `
+                    <tr style="cursor:pointer" onclick="seleccionarUsuario(${u.id})" title="Clic para seleccionar">
+                        <td>${u.id}</td>
+                        <td>${u.nombre}</td>
+                        <td>$${parseFloat(u.saldo).toLocaleString('es-CO')}</td>
+                    </tr>
+                `).join('');
+            } catch {
+                bodyUsuarios.innerHTML = '<tr><td colspan="3">Error al cargar usuarios</td></tr>';
+            }
+        }
+
+        function seleccionarUsuario(id) {
+            document.getElementById('usuario_id').value = id;
+        }
+
+        document.getElementById('form-tiquete').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            mensajeEl.textContent = 'Procesando...';
+
+            const usuario_id = parseInt(document.getElementById('usuario_id').value, 10);
+            const monto      = parseFloat(document.getElementById('monto').value);
+
+            try {
+                const res  = await fetch('/api/tiquetes', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ usuario_id, monto }),
+                });
+
+                const data    = await res.json();
+                const builder = MENSAJES[res.status] ?? (() => `Respuesta inesperada: ${res.status}`);
+                mensajeEl.textContent = builder(data);
+
+                if (res.status === 201) {
+                    if (primerTiquete) {
+                        bodyTiquetes.innerHTML = '';
+                        primerTiquete = false;
+                    }
+                    const tr = document.createElement('tr');
+                    tr.innerHTML = `
+                        <td>${data.id}</td>
+                        <td>${data.usuario_id}</td>
+                        <td>$${parseFloat(data.monto).toLocaleString('es-CO')}</td>
+                        <td>${data.estado}</td>
+                        <td>${data.creado_en}</td>
+                    `;
+                    bodyTiquetes.prepend(tr);
+                    cargarUsuarios(); // refrescar saldos
+                }
+            } catch (err) {
+                mensajeEl.textContent = 'Error de red. No se pudo conectar con el servidor.';
+            }
+        });
+
+        cargarUsuarios();
+    </script>
+</body>
+
+</html>
